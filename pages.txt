@@ -1,0 +1,5 @@
+index.md
+docs/guide/getting-started.md
+docs/guide/markdown-basics.md
+docs/workflow/folder-organization.md
+docs/workflow/shortcuts.md

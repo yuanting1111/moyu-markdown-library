@@ -1,36 +1,176 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<title>Markdown Site</title>
-
-<!--
- markdown-site: https://github.com/sharat87/markdown-site
- License: MIT License
-  -->
-
-<script async src="https://sharat87.github.io/markdown-site/markdown-site-main.js"></script>
-
-<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Lato:400,400i,700,700i|Fira+Mono:400,700|Alegreya:700">
-<style>
-    body {
-        font-family: Lato, sans-serif;
-        font-size: 16px;
-    }
-
-    h1, h2, h3, h4, h5, h6 {
-        font-family: Alegreya, serif;
-    }
-
-    code {
-        font-family: 'Fira Mono', monospace;
-        font-size: .9em;
-    }
-</style>
-
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8fa">
+    <meta name="description" content="一个按文件夹整理和阅读 Markdown 文档的轻量工作台。">
+    <title>墨屿 · Markdown 文档库</title>
+    <link rel="stylesheet" href="master.css">
+    <link rel="stylesheet" href="app.css?v=5">
+</head>
 <body>
+<div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#index.md" aria-label="墨屿首页">
+            <span class="brand-mark">M</span>
+            <span class="brand-copy"><strong>墨屿</strong><small>MARKDOWN LIBRARY</small></span>
+        </a>
 
-<template id="status404">
-    <p>Sorry, that document doesn't exist!</p>
-</template>
+        <label class="search-box" for="doc-search">
+            <span aria-hidden="true">⌕</span>
+            <input id="doc-search" type="search" placeholder="搜索文档…" autocomplete="off">
+            <kbd>/</kbd>
+        </label>
 
-<script>boot()</script>
+        <div class="nav-heading">
+            <span>文档目录</span>
+            <button class="folder-create" id="create-folder" type="button" aria-label="新建文件夹" title="新建文件夹">＋</button>
+            <span class="doc-count" id="doc-count">0</span>
+        </div>
+        <nav class="directory" id="directory" aria-label="Markdown 文档目录">
+            <p class="directory-message">正在读取文档目录…</p>
+        </nav>
+
+        <div class="sidebar-footer">
+            <span class="status-dot"></span>
+            <span>SQLite 文档数据库</span>
+        </div>
+    </aside>
+
+    <div class="workspace">
+        <header class="topbar">
+            <div class="breadcrumbs" id="breadcrumbs" aria-label="当前位置">
+                <span>全部文档</span>
+            </div>
+            <div class="topbar-actions">
+                <button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button" aria-label="折叠侧边栏" title="折叠侧边栏">
+                    <span aria-hidden="true">☰</span>
+                </button>
+                <button class="outline-toggle" id="admin-verify" type="button">管理员验证</button>
+                <button class="outline-toggle" id="new-document" type="button" hidden>文档设置</button>
+                <button class="outline-toggle" id="edit-document" type="button" disabled hidden>编辑本文</button>
+                <button class="outline-toggle" id="delete-document" type="button" disabled hidden>删除本文</button>
+                <button class="outline-toggle" id="outline-toggle" type="button" aria-expanded="true">
+                    <span aria-hidden="true">☷</span> 本页目录
+                </button>
+            </div>
+        </header>
+
+        <div class="reading-layout">
+            <article id="main"></article>
+            <aside class="outline-panel" id="outline-panel" aria-label="本页目录">
+                <h2>本页目录</h2>
+                <nav id="outline-list"></nav>
+                <p class="outline-empty">当前文档没有标题</p>
+            </aside>
+        </div>
+    </div>
+</div>
+
+<button class="theme-fab" id="theme-toggle" type="button"
+        aria-label="切换黑夜主题" title="切换黑夜主题" aria-pressed="false">☾</button>
+
+<dialog class="document-editor" id="document-editor">
+    <form id="document-form" method="dialog">
+        <div class="editor-heading">
+            <div>
+                <h2 id="editor-title">新建文档</h2>
+                <p>文档保存在 SQLite 数据库中，路径同时决定目录位置。</p>
+            </div>
+            <button class="editor-close" id="editor-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <label class="editor-label" for="document-path">文档路径</label>
+        <input id="document-path" name="path" type="text" placeholder="docs/notes/idea.md" required>
+        <label class="editor-label" for="document-content">Markdown 内容</label>
+        <textarea id="document-content" name="content" spellcheck="false" required></textarea>
+        <p class="editor-error" id="editor-error" role="alert"></p>
+        <div class="editor-actions">
+            <button class="editor-cancel" id="editor-cancel" type="button">取消</button>
+            <button class="editor-save" id="editor-save" type="submit">保存文档</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="document-editor folder-editor" id="folder-editor">
+    <form id="folder-form" method="dialog">
+        <div class="editor-heading">
+            <div>
+                <h2 id="folder-editor-title">新建文件夹</h2>
+                <p>文件夹会显示在左侧目录中，可以继续创建子文件夹。</p>
+            </div>
+            <button class="editor-close" id="folder-editor-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <label class="editor-label" for="folder-path">文件夹路径</label>
+        <input id="folder-path" name="path" type="text" placeholder="docs/research" required>
+        <p class="editor-error" id="folder-error" role="alert"></p>
+        <div class="editor-actions">
+            <button class="editor-cancel" id="folder-cancel" type="button">取消</button>
+            <button class="editor-save" id="folder-save" type="submit">保存文件夹</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="document-editor auth-dialog" id="admin-dialog">
+    <form id="admin-form" method="dialog">
+        <div class="editor-heading">
+            <div>
+                <h2>管理员验证</h2>
+                <p>验证通过后，可管理文档和文件夹。</p>
+            </div>
+            <button class="editor-close" id="admin-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <label class="editor-label" for="admin-token">管理员令牌</label>
+        <input id="admin-token" name="token" type="password" autocomplete="current-password" required>
+        <p class="editor-error" id="admin-error" role="alert"></p>
+        <div class="editor-actions">
+            <button class="editor-cancel" id="admin-cancel" type="button">取消</button>
+            <button class="editor-save" id="admin-submit" type="submit">验证</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="document-editor settings-dialog" id="document-settings">
+    <div class="settings-content">
+        <div class="editor-heading">
+            <div>
+                <h2>文档设置</h2>
+                <p>新建、编辑或从本地导入 Markdown 文档。</p>
+            </div>
+            <button class="editor-close" id="settings-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <div class="settings-actions">
+            <button type="button" id="settings-new-document">新建文档</button>
+            <button type="button" id="settings-edit-document">编辑当前文档</button>
+            <button type="button" id="settings-import-files">导入 Markdown 文件</button>
+            <button type="button" id="settings-import-folder">导入文件夹</button>
+            <button type="button" id="settings-replace-file">替换当前文档</button>
+        </div>
+        <label class="overwrite-option">
+            <input id="settings-overwrite" type="checkbox">
+            覆盖导入时遇到的同路径文档
+        </label>
+        <input id="import-files" type="file" accept=".md,text/markdown" multiple hidden>
+        <input id="import-folder" type="file" accept=".md,text/markdown" webkitdirectory directory multiple hidden>
+        <input id="replace-file" type="file" accept=".md,text/markdown" hidden>
+        <p class="settings-message" id="settings-message" role="status"></p>
+    </div>
+</dialog>
+
+<div id="helpBox" class="hide overlay">
+    <h2>快捷键</h2>
+    <table>
+        <tr><th>f</th><td>搜索文档</td></tr>
+        <tr><th>s</th><td>搜索当前页标题</td></tr>
+        <tr><th>r</th><td>重新载入当前文档</td></tr>
+        <tr><th>Esc</th><td>关闭搜索窗口</td></tr>
+    </table>
+    <p><em>按 Esc 关闭</em></p>
+</div>
+
+<script src="markdown-site-main.js?v=4"></script>
+<script src="directory.js?v=9"></script>
+<script src="manage-documents.js?v=5"></script>
+<script>boot();</script>
+</body>
+</html>

@@ -3,6 +3,24 @@ describe('Compiler', () => {
         expect(Compiler.compile('abc').box.innerHTML).toEqual('<p>abc</p>');
     });
 
+    it('should sanitize raw HTML from Markdown', () => {
+        const {box} = Compiler.compile('<img src=x onerror="alert(1)"><script>alert(1)</script>');
+        expect(box.querySelector('img').hasAttribute('onerror')).toBe(false);
+        expect(box.querySelector('script')).toBeNull();
+    });
+
+    it('should create unique anchors for non-Latin headings', () => {
+        const {box} = Compiler.compile('## 介绍\n\n## 介绍');
+        const headings = box.querySelectorAll('h2');
+        expect(headings[0].id).toBe('介绍');
+        expect(headings[1].id).toBe('介绍-2');
+    });
+
+    it('should link relative Markdown documents from the root page', () => {
+        const {box} = Compiler.compile('[Guide](docs/guide.md)');
+        expect(box.querySelector('a').getAttribute('href')).toBe('#docs/guide.md');
+    });
+
     it('should apply replacements', () => {
         expect(toHTML('abc <-> def')).toEqual('<p>abc \u2194 def</p>');
         expect(toHTML('abc <- def')).toEqual('<p>abc \u2190 def</p>');

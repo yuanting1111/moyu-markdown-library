@@ -30,6 +30,7 @@ class Compiler {
 
         const box = document.createElement('div');
         box.innerHTML = converter.makeHtml(raw);
+        box.innerHTML = DOMPurify.sanitize(box.innerHTML);
         return Compiler.postProcess(converter.getMetadata(), box);
     }
 
@@ -51,8 +52,9 @@ class Compiler {
             Compiler.highlightSyntax(codeEl, metadata);
         box.dataset.meta = JSON.stringify(metadata);
 
+        const headingIds = new Set();
         for (const el of box.querySelectorAll('h1, h2, h3, h4'))
-            Compiler.addPermanentLinks(el);
+            Compiler.addPermanentLinks(el, headingIds);
 
         for (const li of box.querySelectorAll('li.task-list-item')) {
             li.style = '';
@@ -64,9 +66,25 @@ class Compiler {
             li.replaceChild(check, input);
         }
 
-        for (const e of box.getElementsByTagName('a'))
-            if (e.href.endsWith('.md'))
-                e.setAttribute('href', location.hash.match(/^#(.*\/)?/)[0] + e.getAttribute('href'));
+        let currentPage = location.hash.split('#', 2)[1] || 'index.md';
+        try {
+            currentPage = decodeURIComponent(currentPage);
+        } catch (_error) {
+            // Keep malformed path fragments intact; the document API will return not found.
+        }
+        const pageUrl = new URL(currentPage, location.origin + '/');
+        for (const link of box.getElementsByTagName('a')) {
+            const href = link.getAttribute('href');
+            if (!href || !/\.md(?:[?#]|$)/i.test(href))
+                continue;
+            try {
+                const targetUrl = new URL(href, pageUrl);
+                if (targetUrl.origin === location.origin && /\.md$/i.test(targetUrl.pathname))
+                    link.setAttribute('href', '#' + targetUrl.pathname.slice(1) + targetUrl.hash);
+            } catch (_error) {
+                // Leave malformed links unchanged.
+            }
+        }
 
         let detailsStack = [];
         for (const el of Array.from(box.children)) {
@@ -135,10 +153,21 @@ class Compiler {
         }
     }
 
-    static addPermanentLinks(el) {
-        const id = el.innerText.toLowerCase().replace(/[^\w]+/g, '-');
+    static addPermanentLinks(el, usedIds) {
+        const baseId = el.innerText.toLocaleLowerCase().normalize('NFKC')
+            .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section';
+        let id = baseId, suffix = 2;
+        while (usedIds.has(id))
+            id = baseId + '-' + suffix++;
+        usedIds.add(id);
         el.setAttribute('id', id);
-        const href = '#' + location.hash.split('#', 2)[1] + '#' + id;
+        let page = location.hash.split('#', 2)[1] || 'index.md';
+        try {
+            page = decodeURIComponent(page);
+        } catch (_error) {
+            // Keep malformed path fragments intact; the document API will return not found.
+        }
+        const href = '#' + page + '#' + id;
         el.innerHTML = `<span class=headline>${el.innerHTML}</span>` +
             ` <a href="${href}" class=link title="Permalink to ${el.innerText}">&para;</a>`;
     }
@@ -260,12 +289,11 @@ class Finder {
         this.pagesUrl = pagesUrl;
 
         fetch(this.pagesUrl)
-            .then((response) => response.ok ? response.text() : Promise.reject(response))
-            .then((text) => {
+            .then((response) => response.ok ? response.json() : Promise.reject(response))
+            .then((result) => {
                 this.dex.splice(0, this.dex.length);
-                for (let page of text.trim().split('\n')) {
-                    const hash = page.replace(/^\.\//, '');
-                    this.dex.push({hash, text: hash});
+                for (const document of result.documents) {
+                    this.dex.push({hash: document.path, text: document.path});
                 }
                 this.dex.sort((a, b) => a.text < b.text ? -1 : (a.text > b.text ? 1 : 0));
                 this.applyFilter();
@@ -456,7 +484,9 @@ class PageDisplay {
         LoadingOSD.show();
 
         if (!reload && page === this.page) {
-            (jump ? this.el.querySelector('#' + jump) : this.el.firstElementChild).scrollIntoView();
+            const target = jump ? document.getElementById(jump) : this.el.firstElementChild;
+            if (target && this.el.contains(target))
+                target.scrollIntoView();
             LoadingOSD.hide();
             return;
         }
@@ -472,8 +502,11 @@ class PageDisplay {
     }
 
     onLoad(page, jump) {
-        if (jump)
-            this.el.querySelector('#' + jump).scrollIntoView();
+        if (jump) {
+            const target = document.getElementById(jump);
+            if (target && this.el.contains(target))
+                target.scrollIntoView();
+        }
         this.page = page;
         this.jump = jump;
         App.outlineFinder.dex.splice(0, App.outlineFinder.dex.length);
@@ -485,12 +518,15 @@ class PageDisplay {
         }
         App.outlineFinder.dex.sort((a, b) => a.text < b.text ? -1 : (a.text > b.text ? 1 : 0));
         App.outlineFinder.applyFilter(true);
+        document.dispatchEvent(new CustomEvent('markdown-page-loaded', {detail: {path: page}}));
     }
 
     doLoad(url) {
-        return fetch(url, {cache: 'no-cache'})
+        const apiPath = '/api/documents/' + url.split('/').map(encodeURIComponent).join('/');
+        return fetch(apiPath, {cache: 'no-cache'})
             .then(PageDisplay.onResponse)
-            .then(this.boundShowPage)// FIXME: .catch(this.onError.bind(this));
+            .then(this.boundShowPage)
+            .catch((response) => this.onError(response));
     }
 
     static onResponse(response) {
@@ -509,12 +545,15 @@ class PageDisplay {
         const tplEl = document.getElementById('status' + response.status);
         if (tplEl) {
             this.contentEl.innerHTML = '';
-            this.contentEl.appendChild(tplEl.content);
+            this.contentEl.appendChild(tplEl.content.cloneNode(true));
         } else {
-            this.contentEl.innerHTML = '<h1 style="color:red">Error Loading Document<br>' + response.status + ': ' +
-                response.statusText + '</h1>';
+            this.contentEl.replaceChildren();
+            const message = document.createElement('p');
+            message.className = 'error-message';
+            message.textContent = '无法加载文档：' + (response.status || response.message || '未知错误');
+            this.contentEl.appendChild(message);
         }
-        return Promise.reject(response);
+        return null;
     }
 
     showPage([text, headers]) {
@@ -589,46 +628,10 @@ class PageDisplay {
     }
 
     postProcessPage() {
-        for (const codeEl of this.contentEl.querySelectorAll('code.language-javascript'))
-            new EvalBlock(codeEl, this.frontMatter).run();
         App.updateTimeDisplays();
         MathJax.Hub.Queue(['Typeset', MathJax.Hub]);
         mermaid.init();
         return Promise.resolve(1);
-    }
-}
-
-class EvalBlock {
-    constructor(codeEl, frontMatter) {
-        this.codeEl = codeEl;
-        this.codeBox = codeEl.closest('.pre-code-box');
-        this.contentBox = codeEl.closest('.content');
-        this.frontMatter = frontMatter;
-        this.config = null;
-        this.fn = new Function(codeEl.innerText);
-    }
-
-    run() {
-        const match = this.codeEl.innerText.split('\n')[0].match(/\/\/\s*@(.+)$/);
-        if (!match)
-            return;
-        this.config = JSON.parse(match[1]);
-        if (this.config.eval) {
-            this.fn();
-            this.codeEl.parentElement.classList.add('evaluated');
-        }
-    }
-
-    hide(opts) {
-        opts = opts || {};
-        const p = document.createElement('p');
-        p.innerHTML = '<button>' + (opts.text || 'Show Code') + '</button>';
-        p.firstElementChild.addEventListener('click', () => {
-            p.remove();
-            this.codeBox.style.display = '';
-        });
-        this.codeBox.insertAdjacentElement('afterend', p);
-        this.codeBox.style.display = 'none';
     }
 }
 
@@ -739,6 +742,11 @@ class App {
             event.preventDefault();
 
         let page = location.hash.substr(1), jump = null;
+        try {
+            page = decodeURIComponent(page);
+        } catch (_error) {
+            // Leave malformed percent-encoding untouched so the document API can return not found.
+        }
         if (page.indexOf('#') >= 0)
             [page, jump] = page.split('#', 2);
         if (!page || page.endsWith('/'))
@@ -812,12 +820,13 @@ class App {
         App.mainPage = new PageDisplay(document.getElementById('main'));
 
         App.pageFinder = new Finder('Find page');
-        App.pageFinder.load('pages.txt');
+        App.pageFinder.load('/api/documents');
 
         App.outlineFinder = new Finder('Go to header');
 
         document.body.addEventListener('keydown', App.onKeyDown);
         window.addEventListener('hashchange', App.onHashChange);
+        document.addEventListener('markdown-document-saved', () => App.mainPage.reload());
         App.onHashChange();
 
         setInterval(App.updateTimeDisplays, 60000);
@@ -832,42 +841,32 @@ function boot() {
     el.text = 'MathJax.Hub.Config(' + JSON.stringify(MATH_JAX_CONFIG) + ')';
     document.head.appendChild(el);
 
-    // Load default stylesheet.
-    for (const script of document.querySelectorAll('script[src]')) {
-        const src = script.getAttribute('src');
-        if (src.endsWith('markdown-site-main.js')) {
-            const link = document.createElement('link');
-            link.setAttribute('rel', 'stylesheet');
-            link.setAttribute('href', src.replace('markdown-site-main.js', 'master.css'));
-            document.head.appendChild(link);
-            break;
-        }
-    }
-
     // Load library scripts needed.
     const scriptsPromise = Promise.all([
-        'https://unpkg.com/showdown/dist/showdown.min.js',
+        'https://unpkg.com/showdown@2.1.0/dist/showdown.min.js',
         'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.12.0/highlight.min.js',
         'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.4/MathJax.js',
-        'https://unpkg.com/mermaid/dist/mermaid.min.js',
+        'https://unpkg.com/mermaid@8.14.0/dist/mermaid.min.js',
+        'https://unpkg.com/dompurify@3.2.6/dist/purify.min.js',
     ].map(script));
 
-    document.body.insertAdjacentHTML('afterbegin', `
-        <article id=main></article>
-        <div id="helpBox" class="hide overlay">
-            <h2>Hotkeys</h2>
-            <table>
-                <tr> <th>f</th> <td>Open page finder.</td> </tr>
-                <tr> <th>s</th> <td>Open header finder.</td> </tr>
-                <tr> <th>r</th> <td>Reload current page.</td> </tr>
-                <tr> <th>ESC</th> <td>Close any finder or overlay.</td> </tr>
-            </table>
-            <p><em>Hit Escape to close.</em></p>
-        </div>
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.12.0/styles/github.min.css">
-    `);
+    if (!document.getElementById('main'))
+        document.body.insertAdjacentHTML('afterbegin', '<article id=main></article>');
+    if (!document.getElementById('helpBox'))
+        document.body.insertAdjacentHTML('beforeend', '<div id="helpBox" class="hide overlay"></div>');
+    if (!document.querySelector('link[data-highlight-theme]')) {
+        const theme = document.createElement('link');
+        theme.rel = 'stylesheet';
+        theme.href = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.12.0/styles/github.min.css';
+        theme.dataset.highlightTheme = 'true';
+        document.head.appendChild(theme);
+    }
 
-    scriptsPromise.then(App.main);
+    scriptsPromise.then(App.main).catch((error) => {
+        console.error('Could not load Markdown viewer dependencies.', error);
+        const main = document.getElementById('main');
+        main.textContent = '无法加载 Markdown 渲染器，请检查网络连接后刷新页面。';
+    });
 }
 
 function script(url) {
@@ -875,7 +874,8 @@ function script(url) {
     el.setAttribute('async', 'async');
     el.src = url;
     document.head.appendChild(el);
-    return new Promise((resolve/*, reject*/) => {
+    return new Promise((resolve, reject) => {
         el.onload = resolve;
+        el.onerror = () => reject(new Error('Failed to load ' + url));
     });
 }

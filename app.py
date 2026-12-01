@@ -242,6 +242,8 @@ def create_app(test_config=None):
     @app.get("/<path:filename>")
     def static_files(filename):
         allowed = filename in STATIC_FILES
+        if filename in {"assets/moyu-logo-day.png", "assets/moyu-logo-night.png"}:
+            allowed = True
         if filename.startswith("jasmine-3.1.0/"):
             allowed = Path(filename).name in {
                 "boot.js",

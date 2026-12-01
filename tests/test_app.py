@@ -127,7 +127,12 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/instance/test.sqlite3").status_code, 404)
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
+        self.assertIn('rel="icon"', response.get_data(as_text=True))
         response.close()
+        icon = self.client.get("/assets/moyu-logo-day.png")
+        self.assertEqual(icon.status_code, 200)
+        self.assertEqual(icon.mimetype, "image/png")
+        icon.close()
 
     def test_write_api_requires_a_configured_admin_token(self):
         app = create_app({**self.config, "ADMIN_TOKEN": ""})

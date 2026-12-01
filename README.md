@@ -26,10 +26,11 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Windows PowerShell：
+每位部署者都应为自己的实例生成并保管独立的管理员令牌，不要使用他人实例的令牌，也不要把令牌提交到 GitHub。Windows PowerShell：
 
 ```powershell
-$env:MDWEB_ADMIN_TOKEN = "replace-with-a-long-random-secret"
+$env:MDWEB_ADMIN_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+Write-Output $env:MDWEB_ADMIN_TOKEN
 python app.py
 ```
 
@@ -42,9 +43,11 @@ python app.py
 
 浏览器打开 <http://localhost:8000>。点击「管理员验证」并输入服务器配置的管理令牌后，当前标签页会开放文档和文件夹管理；令牌仅保存在当前标签页会话中，并在刷新时重新向服务器验证。未设置 `MDWEB_ADMIN_TOKEN` 时，文档可读，但写入 API 会关闭。
 
+上面的环境变量只对当前终端及其启动的进程有效。重新打开终端后，需要重新设置；部署到服务器时，应在 systemd、容器编排或托管平台的服务环境配置中设置并妥善保管，不要写入仓库文件。其他用户拉取项目后，应自行生成令牌并配置在自己的实例中。
+
 ## 部署到服务器
 
-把代码部署到 Linux 主机，安装 `requirements.txt` 中的依赖，并配置稳定的 `MDWEB_ADMIN_TOKEN`。用 Gunicorn 启动 Flask 应用：
+把代码部署到 Linux 主机，安装 `requirements.txt` 中的依赖，并为该实例配置独立且稳定的 `MDWEB_ADMIN_TOKEN`。可用 `python -c 'import secrets; print(secrets.token_urlsafe(32))'` 生成随机令牌，并保存到服务器的服务环境或密钥管理配置中；不要把真实令牌提交到 GitHub。用 Gunicorn 启动 Flask 应用：
 
 ```bash
 gunicorn --bind 127.0.0.1:8000 'app:create_app()'

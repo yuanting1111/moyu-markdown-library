@@ -66,12 +66,7 @@ class Compiler {
             li.replaceChild(check, input);
         }
 
-        let currentPage = location.hash.split('#', 2)[1] || 'index.md';
-        try {
-            currentPage = decodeURIComponent(currentPage);
-        } catch (_error) {
-            // Keep malformed path fragments intact; the document API will return not found.
-        }
+        const currentPage = location.hash.slice(1).split('#', 1)[0] || 'index.md';
         const pageUrl = new URL(currentPage, location.origin + '/');
         for (const link of box.getElementsByTagName('a')) {
             const href = link.getAttribute('href');
@@ -161,13 +156,8 @@ class Compiler {
             id = baseId + '-' + suffix++;
         usedIds.add(id);
         el.setAttribute('id', id);
-        let page = location.hash.split('#', 2)[1] || 'index.md';
-        try {
-            page = decodeURIComponent(page);
-        } catch (_error) {
-            // Keep malformed path fragments intact; the document API will return not found.
-        }
-        const href = '#' + page + '#' + id;
+        const page = location.hash.slice(1).split('#', 1)[0] || 'index.md';
+        const href = '#' + page + '#' + encodeURIComponent(id);
         el.innerHTML = `<span class=headline>${el.innerHTML}</span>` +
             ` <a href="${href}" class=link title="Permalink to ${el.innerText}">&para;</a>`;
     }
@@ -741,14 +731,14 @@ class App {
         if (event)
             event.preventDefault();
 
-        let page = location.hash.substr(1), jump = null;
+        let [page, jump] = location.hash.slice(1).split('#', 2);
         try {
             page = decodeURIComponent(page);
+            if (jump)
+                jump = decodeURIComponent(jump);
         } catch (_error) {
             // Leave malformed percent-encoding untouched so the document API can return not found.
         }
-        if (page.indexOf('#') >= 0)
-            [page, jump] = page.split('#', 2);
         if (!page || page.endsWith('/'))
             page += 'index.md';
 

@@ -20,6 +20,7 @@ STATIC_FILES = {
     "directory.js",
     "index.html",
     "manage-documents.js",
+    "manifest.webmanifest",
     "markdown-site-main.js",
     "master.css",
     "test.html",
@@ -35,7 +36,6 @@ def clean_relative_path(value):
         not path
         or len(path) > 512
         or path.startswith("/")
-        or "#" in path
         or re.match(r"^[A-Za-z]:", path)
         or any(ord(char) < 32 for char in path)
     ):
@@ -242,7 +242,13 @@ def create_app(test_config=None):
     @app.get("/<path:filename>")
     def static_files(filename):
         allowed = filename in STATIC_FILES
-        if filename in {"assets/moyu-logo-day.png", "assets/moyu-logo-night.png"}:
+        if filename in {
+            "assets/moyu-logo-day.png",
+            "assets/moyu-logo-night.png",
+            "assets/moyu-icon-180.png",
+            "assets/moyu-icon-192.png",
+            "assets/moyu-icon-512.png",
+        }:
             allowed = True
         if filename.startswith("jasmine-3.1.0/"):
             allowed = Path(filename).name in {
@@ -327,7 +333,7 @@ def create_app(test_config=None):
         documents = []
         seen_paths = set()
         for upload in uploads:
-            path = clean_document_path(upload.filename)
+            path = clean_document_path(unquote(upload.filename))
             if path is None:
                 return jsonify(error="导入文件必须使用有效的相对 .md 路径。"), 400
             if path in seen_paths:

@@ -31,7 +31,7 @@
     }
 
     function currentPath() {
-        const path = location.hash.slice(1).split('#')[0] || 'index.md';
+        const path = location.hash.slice(1).split('#', 1)[0] || 'index.md';
         try {
             return decodeURIComponent(path);
         } catch (_error) {
@@ -296,8 +296,11 @@
             return;
         }
         const body = new FormData();
-        for (const file of files)
-            body.append('files', file, file.webkitRelativePath || file.name);
+        for (const file of files) {
+            const path = file.webkitRelativePath || file.name;
+            const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+            body.append('files', file, encodedPath);
+        }
         body.append('replace_existing', String(overwriteInput.checked));
         try {
             const result = await apiUpload('/api/documents/import', body);

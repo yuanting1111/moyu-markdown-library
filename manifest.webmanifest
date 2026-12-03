@@ -1,0 +1,27 @@
+{
+    "id": "/",
+    "name": "墨屿 · Markdown 文档库",
+    "short_name": "墨屿",
+    "description": "一个按文件夹整理和阅读 Markdown 文档的轻量工作台。",
+    "start_url": "/",
+    "scope": "/",
+    "display": "fullscreen",
+    "display_override": ["fullscreen", "standalone"],
+    "orientation": "any",
+    "background_color": "#ffffff",
+    "theme_color": "#f7f8fa",
+    "icons": [
+        {
+            "src": "assets/moyu-icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/moyu-icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}

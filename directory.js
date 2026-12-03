@@ -36,6 +36,10 @@
         return path;
     }
 
+    function encodePath(path) {
+        return path.split('/').map(encodeURIComponent).join('/');
+    }
+
     function makeTree(files, folderPaths) {
         const root = {folders: new Map(), files: []};
         function folderForPath(path) {
@@ -205,7 +209,7 @@
             item.className = 'tree-item';
             const link = document.createElement('a');
             link.className = 'tree-link';
-            link.href = '#' + file.path;
+            link.href = '#' + encodePath(file.path);
             link.dataset.path = file.path;
             const label = document.createElement('span');
             label.className = 'tree-link-label';
@@ -257,7 +261,7 @@
     }
 
     function currentPath() {
-        const path = location.hash.slice(1).split('#')[0] || 'index.md';
+        const path = location.hash.slice(1).split('#', 1)[0] || 'index.md';
         try {
             return decodeURIComponent(path);
         } catch (_error) {

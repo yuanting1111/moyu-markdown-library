@@ -21,6 +21,11 @@ describe('Compiler', () => {
         expect(box.querySelector('a').getAttribute('href')).toBe('#docs/guide.md');
     });
 
+    it('should preserve encoded hash characters in document paths', () => {
+        const {box} = Compiler.compile('[C# guide](c%231/guide.md)');
+        expect(box.querySelector('a').getAttribute('href')).toBe('#c%231/guide.md');
+    });
+
     it('should apply replacements', () => {
         expect(toHTML('abc <-> def')).toEqual('<p>abc \u2194 def</p>');
         expect(toHTML('abc <- def')).toEqual('<p>abc \u2190 def</p>');

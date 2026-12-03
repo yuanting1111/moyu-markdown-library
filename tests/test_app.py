@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 from app import create_app
 
@@ -109,7 +110,7 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/documents/archive/idea.md").status_code, 404)
 
     def test_rejects_unsafe_paths_and_protects_the_home_document(self):
-        for path in ("../outside.md", "/absolute.md", "docs//empty.md", "bad#anchor.md", "notes.txt"):
+        for path in ("../outside.md", "/absolute.md", "docs//empty.md", "notes.txt"):
             response = self.client.post(
                 "/api/documents",
                 headers=self.admin_headers,
@@ -120,6 +121,28 @@ class DocumentApiTests(unittest.TestCase):
         response = self.client.delete("/api/documents/index.md", headers=self.admin_headers)
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.client.get("/api/documents/index.md").status_code, 200)
+
+    def test_supports_hash_characters_in_document_and_folder_names(self):
+        created = self.client.post(
+            "/api/documents",
+            headers=self.admin_headers,
+            json={"path": "c#1/第01课 C#.md", "content": "# C# 入门\n"},
+        )
+        self.assertEqual(created.status_code, 201)
+        document = self.client.get("/api/documents/c%231/%E7%AC%AC01%E8%AF%BE%20C%23.md")
+        self.assertEqual(document.status_code, 200)
+        self.assertEqual(document.get_data(as_text=True), "# C# 入门\n")
+
+        renamed = self.client.put(
+            "/api/folders/c%231",
+            headers=self.admin_headers,
+            json={"path": "guides#1"},
+        )
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(
+            self.client.get("/api/documents/guides%231/%E7%AC%AC01%E8%AF%BE%20C%23.md").status_code,
+            200,
+        )
 
     def test_database_and_source_documents_are_not_served_as_static_files(self):
         self.assertEqual(self.client.get("/pages.txt").status_code, 404)
@@ -133,6 +156,15 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(icon.status_code, 200)
         self.assertEqual(icon.mimetype, "image/png")
         icon.close()
+        manifest = self.client.get("/manifest.webmanifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertEqual(manifest.mimetype, "application/manifest+json")
+        self.assertEqual(manifest.json["display"], "fullscreen")
+        self.assertEqual(
+            [icon["sizes"] for icon in manifest.json["icons"]],
+            ["192x192", "512x512"],
+        )
+        manifest.close()
 
     def test_write_api_requires_a_configured_admin_token(self):
         app = create_app({**self.config, "ADMIN_TOKEN": ""})
@@ -179,18 +211,24 @@ class DocumentApiTests(unittest.TestCase):
                 "files": [
                     (BytesIO(b"# New guide\n"), "library/guide/start.md"),
                     (BytesIO(b"# Notes\n"), "library/notes.md"),
+                    (
+                        BytesIO(b"# C# intro\n"),
+                        quote("c#1/第01课 C#.md", safe="/"),
+                    ),
                 ],
             },
         )
         self.assertEqual(imported.status_code, 200)
-        self.assertEqual(
-            imported.json["imported"],
-            ["library/guide/start.md", "library/notes.md"],
-        )
+        self.assertEqual(len(imported.json["imported"]), 3)
+        self.assertIn("c#1/第01课 C#.md", imported.json["imported"])
         self.assertEqual(imported.json["replaced"], [])
         self.assertIn(
             "library/guide",
             [folder["path"] for folder in self.client.get("/api/documents").json["folders"]],
+        )
+        self.assertEqual(
+            self.client.get("/api/documents/c%231/%E7%AC%AC01%E8%AF%BE%20C%23.md").get_data(as_text=True),
+            "# C# intro\n",
         )
 
         conflict = self.client.post(
@@ -250,7 +288,7 @@ class DocumentApiTests(unittest.TestCase):
         )
         self.assertEqual(duplicate.status_code, 409)
 
-        for path in ("../outside", "/absolute", "notes.md", "bad#anchor"):
+        for path in ("../outside", "/absolute", "notes.md"):
             invalid = self.client.post(
                 "/api/folders",
                 headers=self.admin_headers,

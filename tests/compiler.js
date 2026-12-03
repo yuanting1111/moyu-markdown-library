@@ -16,6 +16,13 @@ describe('Compiler', () => {
         expect(headings[1].id).toBe('介绍-2');
     });
 
+    it('should keep heading links as single-page anchors', () => {
+        const {box} = Compiler.compile('## Jump target');
+        const href = box.querySelector('h2 > a.link').getAttribute('href');
+        expect(href.split('#').length).toBe(3);
+        expect(href.split('#')[2]).toBe('jump-target');
+    });
+
     it('should link relative Markdown documents from the root page', () => {
         const {box} = Compiler.compile('[Guide](docs/guide.md)');
         expect(box.querySelector('a').getAttribute('href')).toBe('#docs/guide.md');

@@ -70,7 +70,7 @@ class Compiler {
         const pageUrl = new URL(currentPage, location.origin + '/');
         for (const link of box.getElementsByTagName('a')) {
             const href = link.getAttribute('href');
-            if (!href || !/\.md(?:[?#]|$)/i.test(href))
+            if (!href || link.classList.contains('link') || !/\.md(?:[?#]|$)/i.test(href))
                 continue;
             try {
                 const targetUrl = new URL(href, pageUrl);

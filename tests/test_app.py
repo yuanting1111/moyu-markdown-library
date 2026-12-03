@@ -156,16 +156,6 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(icon.status_code, 200)
         self.assertEqual(icon.mimetype, "image/png")
         icon.close()
-        manifest = self.client.get("/manifest.webmanifest")
-        self.assertEqual(manifest.status_code, 200)
-        self.assertEqual(manifest.mimetype, "application/manifest+json")
-        self.assertEqual(manifest.json["display"], "fullscreen")
-        self.assertEqual(
-            [icon["sizes"] for icon in manifest.json["icons"]],
-            ["192x192", "512x512"],
-        )
-        manifest.close()
-
     def test_write_api_requires_a_configured_admin_token(self):
         app = create_app({**self.config, "ADMIN_TOKEN": ""})
         client = app.test_client()

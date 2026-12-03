@@ -20,7 +20,6 @@ STATIC_FILES = {
     "directory.js",
     "index.html",
     "manage-documents.js",
-    "manifest.webmanifest",
     "markdown-site-main.js",
     "master.css",
     "test.html",
@@ -245,9 +244,6 @@ def create_app(test_config=None):
         if filename in {
             "assets/moyu-logo-day.png",
             "assets/moyu-logo-night.png",
-            "assets/moyu-icon-180.png",
-            "assets/moyu-icon-192.png",
-            "assets/moyu-icon-512.png",
         }:
             allowed = True
         if filename.startswith("jasmine-3.1.0/"):

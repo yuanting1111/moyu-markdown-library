@@ -762,6 +762,12 @@ button, input {
     border: 0;
 }
 
+body:not(.admin-verified) #main,
+body:not(.admin-verified) #main * {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
 #main .content {
     max-width: 780px;
     color: #373c43;

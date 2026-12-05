@@ -41,6 +41,7 @@
 
     function setAdminVerified(verified) {
         adminVerified = verified;
+        document.body.classList.toggle('admin-verified', verified);
         document.getElementById('admin-verify').hidden = verified;
         document.getElementById('new-document').hidden = !verified;
         document.getElementById('edit-document').hidden = !verified;
@@ -48,6 +49,26 @@
         const folderButton = document.getElementById('create-folder');
         folderButton.disabled = !verified;
         folderButton.title = verified ? '新建文件夹' : '请先完成管理员验证';
+    }
+
+    const article = document.getElementById('main');
+    article.addEventListener('selectstart', (event) => {
+        if (!adminVerified)
+            event.preventDefault();
+    });
+    document.addEventListener('copy', preventUnverifiedArticleCopy);
+    document.addEventListener('cut', preventUnverifiedArticleCopy);
+
+    function preventUnverifiedArticleCopy(event) {
+        if (adminVerified)
+            return;
+        const selection = window.getSelection();
+        const selectionIncludesArticle = selection && Array.from(
+            {length: selection.rangeCount},
+            (_, index) => selection.getRangeAt(index),
+        ).some((range) => range.intersectsNode(article));
+        if (article.contains(event.target) || selectionIncludesArticle)
+            event.preventDefault();
     }
 
     window.isAdminVerified = () => adminVerified;

@@ -9,6 +9,7 @@
     const shell = document.getElementById('app-shell');
     const themeToggle = document.getElementById('theme-toggle');
     const paths = new Map();
+    const documentPathsByFolder = new Map();
 
     function setTheme(theme) {
         const isDark = theme === 'dark';
@@ -80,6 +81,47 @@
     function displayName(fileName) {
         return fileName.replace(/\.md$/i, '').replace(/[-_]+/g, ' ')
             .replace(/(^|\s)\S/g, (letter) => letter.toLocaleUpperCase());
+    }
+
+    function updatePageNavigation(path) {
+        document.querySelector('.document-pagination')?.remove();
+
+        const separator = path.lastIndexOf('/');
+        const folder = separator < 0 ? '' : path.slice(0, separator);
+        const siblings = documentPathsByFolder.get(folder);
+        if (!siblings)
+            return;
+
+        const currentIndex = siblings.indexOf(path);
+        if (currentIndex < 0)
+            return;
+
+        const navigation = document.createElement('nav');
+        navigation.className = 'document-pagination';
+        navigation.setAttribute('aria-label', '同一文件夹中的文档');
+
+        function makeButton(direction, targetPath) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'document-pagination-button document-pagination-' + direction;
+            button.disabled = !targetPath;
+            button.textContent = direction === 'previous' ? '上一页' : '下一页';
+            if (targetPath) {
+                const targetName = targetPath.slice(targetPath.lastIndexOf('/') + 1);
+                button.setAttribute('aria-label',
+                    (direction === 'previous' ? '上一页：' : '下一页：') + displayName(targetName));
+                button.addEventListener('click', () => {
+                    location.hash = '#' + encodePath(targetPath);
+                });
+            }
+            return button;
+        }
+
+        navigation.append(
+            makeButton('previous', siblings[currentIndex - 1]),
+            makeButton('next', siblings[currentIndex + 1]),
+        );
+        document.getElementById('main').append(navigation);
     }
 
     let activeContextMenu = null;
@@ -326,6 +368,19 @@
                 folder.path).filter(Boolean)));
             if (!files.includes('index.md'))
                 files.unshift('index.md');
+            documentPathsByFolder.clear();
+            for (const path of files) {
+                const separator = path.lastIndexOf('/');
+                const folder = separator < 0 ? '' : path.slice(0, separator);
+                if (!documentPathsByFolder.has(folder))
+                    documentPathsByFolder.set(folder, []);
+                documentPathsByFolder.get(folder).push(path);
+            }
+            for (const siblings of documentPathsByFolder.values()) {
+                siblings.sort((first, second) =>
+                    first.slice(first.lastIndexOf('/') + 1)
+                        .localeCompare(second.slice(second.lastIndexOf('/') + 1), 'zh-CN', {numeric: true}));
+            }
             countEl.textContent = files.length;
             paths.clear();
             const tree = makeTree(files, folders);
@@ -333,6 +388,7 @@
             directoryEl.replaceChildren(list);
             updateCurrent(currentPath());
             applyFilter();
+            updatePageNavigation(currentPath());
         } catch (error) {
             console.error('Could not load the document library.', error);
             const message = document.createElement('p');
@@ -350,6 +406,7 @@
     document.addEventListener('markdown-page-loaded', (event) => {
         updateCurrent(event.detail.path);
         updateOutline();
+        updatePageNavigation(event.detail.path);
     });
 
     document.getElementById('outline-toggle').addEventListener('click', (event) => {

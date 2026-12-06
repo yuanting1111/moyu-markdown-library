@@ -878,6 +878,36 @@ body:not(.admin-verified) #main * {
     background: #fff;
 }
 
+.document-pagination {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 20px 0 0;
+}
+
+.document-pagination-button {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    color: #1f2329;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.document-pagination-button:hover:not(:disabled) {
+    border-color: #b7c9f8;
+    background: #f5f8ff;
+}
+
+.document-pagination-button:disabled {
+    cursor: not-allowed;
+}
+
 .outline-panel {
     position: sticky;
     top: 88px;
@@ -1316,6 +1346,21 @@ body:not(.admin-verified) #main * {
 
 :root[data-theme="dark"] .page-end span {
     background: #1f2329;
+}
+
+:root[data-theme="dark"] .document-pagination-button {
+    border-color: var(--line);
+    background: #24282e;
+    color: #fff;
+}
+
+:root[data-theme="dark"] .document-pagination-button:hover:not(:disabled) {
+    border-color: #526b9c;
+    background: #253b5e;
+}
+
+:root[data-theme="dark"] .document-pagination-button:disabled {
+    color: #fff;
 }
 
 :root[data-theme="dark"] #outline-list a {
